@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>LSH Probability Visualizer</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+</head>
+<body style="font-family: sans-serif; padding: 16px; max-width: 860px; margin: 0 auto;">
+
+  <h2 style="margin-bottom: 10px;">LSH Probability Visualizer</h2>
+
+  <div style="display: flex; align-items: center; gap: 24px; flex-wrap: wrap; margin-bottom: 16px; padding: 10px; border: 1px solid #ccc;">
+    <label>
+      Rows per block (r): <strong id="r-val">4</strong><br>
+      <input type="range" id="r-slider" min="1" max="32" step="1" value="4" style="width: 160px;">
+    </label>
+
+    <label>
+      Blocks (b): <strong id="b-val">8</strong><br>
+      <input type="range" id="b-slider" min="1" max="32" step="1" value="8" style="width: 160px;">
+    </label>
+
+    <span>Total hashes (r×b): <strong id="stat-total">—</strong></span>
+    <span>Threshold (~50%): <strong id="stat-threshold">—</strong></span>
+    <span>P at j=0.5: <strong id="stat-p50">—</strong></span>
+    <span>P at j=0.8: <strong id="stat-p80">—</strong></span>
+  </div>
+
+  <canvas id="chart" height="120"></canvas>
+
+  <p style="margin-top: 8px; font-size: 0.85em; color: #555;">
+    P(collision) = 1 − (1 − j<sup>r</sup>)<sup>b</sup> &nbsp;|&nbsp; Dashed = identity line (j = P)
+  </p>
+
+  <script>
+    const crosshairPlugin = {
+      id: "crosshair",
+      afterDraw(chart) {
+        if (chart._crosshairX == null) return;
+        const { ctx, chartArea: { top, bottom } } = chart;
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(chart._crosshairX, top);
+        ctx.lineTo(chart._crosshairX, bottom);
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = "#999";
+        ctx.setLineDash([4, 3]);
+        ctx.stroke();
+        ctx.restore();
+      },
+    };
+
+    const N = 200;
+    const jValues = Array.from({ length: N + 1 }, (_, i) => i / N);
+
+    function pCollision(j, r, b) {
+      return 1 - Math.pow(1 - Math.pow(j, r), b);
+    }
+
+    const chart = new Chart(document.getElementById("chart").getContext("2d"), {
+      type: "line",
+      data: {
+        labels: jValues.map(j => j.toFixed(2)),
+        datasets: [
+          {
+            label: "P(collision)",
+            data: [],
+            borderColor: "steelblue",
+            borderWidth: 2,
+            pointRadius: 0,
+            tension: 0.3,
+            fill: false,
+          },
+          {
+            label: "Identity (j = P)",
+            data: jValues,
+            borderColor: "#aaa",
+            borderWidth: 1,
+            borderDash: [6, 4],
+            pointRadius: 0,
+            fill: false,
+          },
+        ],
+      },
+      plugins: [crosshairPlugin],
+      options: {
+        animation: { duration: 80 },
+        responsive: true,
+        interaction: { mode: "index", intersect: false },
+        scales: {
+          x: {
+            title: { display: true, text: "Jaccard Similarity (j)" },
+            ticks: { maxTicksLimit: 11, callback: (_, i) => (i % 20 === 0 ? jValues[i].toFixed(1) : "") },
+          },
+          y: {
+            title: { display: true, text: "P(collision)" },
+            min: 0, max: 1,
+            ticks: { stepSize: 0.1 },
+          },
+        },
+        plugins: {
+          tooltip: {
+            callbacks: {
+              title: items => `j = ${parseFloat(items[0].label).toFixed(2)}`,
+              label: item => ` ${item.dataset.label}: ${item.parsed.y.toFixed(3)}`,
+            },
+          },
+        },
+      },
+    });
+
+    function update() {
+      const r = parseInt(document.getElementById("r-slider").value);
+      const b = parseInt(document.getElementById("b-slider").value);
+
+      document.getElementById("r-val").textContent = r;
+      document.getElementById("b-val").textContent = b;
+      document.getElementById("stat-total").textContent = r * b;
+      document.getElementById("stat-threshold").textContent = Math.pow(1 / b, 1 / r).toFixed(3);
+      document.getElementById("stat-p50").textContent = pCollision(0.5, r, b).toFixed(3);
+      document.getElementById("stat-p80").textContent = pCollision(0.8, r, b).toFixed(3);
+
+      chart.data.datasets[0].data = jValues.map(j => pCollision(j, r, b));
+      chart.data.datasets[0].label = `P(collision)  r=${r}, b=${b}`;
+      chart.update();
+    }
+
+    document.getElementById("r-slider").addEventListener("input", update);
+    document.getElementById("b-slider").addEventListener("input", update);
+    update();
+
+    const canvas = document.getElementById("chart");
+    canvas.addEventListener("mousemove", e => {
+      const rect = canvas.getBoundingClientRect();
+      chart._crosshairX = e.clientX - rect.left;
+      chart.draw();
+    });
+    canvas.addEventListener("mouseleave", () => {
+      chart._crosshairX = null;
+      chart.draw();
+    });
+  </script>
+</body>
+</html>
